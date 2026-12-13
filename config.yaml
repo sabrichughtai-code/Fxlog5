@@ -1,0 +1,58 @@
+psx_settings:
+  timezone: "Asia/Karachi"
+  pre_open_start: "09:15"
+  market_open: "09:30"
+  market_close: "15:30"
+  friday_break_start: "12:00"
+  friday_break_end: "14:30"
+  after_market_final: "16:15"
+  default_capital: 500000
+  risk_per_trade_pct: 1.0
+
+filters:
+  penny_max_price: 20.0
+  min_volume_penny: 500000
+  min_volume_main: 100000
+  adx_trend_threshold: 18.0
+
+sectors:
+  OIL_GAS_EXP: ["OGDC", "PPL", "MARI", "POL"]
+  OMC_REFINERY: ["PSO", "ATRL", "PRL", "NRL", "CNERGY", "SHEL"]
+  CEMENT: ["LUCK", "DGKC", "MLCF", "FCCL", "CHCC", "PIOC"]
+  BANKS: ["MEBL", "UBL", "MCB", "HBL", "BAHL", "BAFL", "BOP"]
+  FERTILIZER: ["ENGRO", "FFC", "EFERT", "FATIMA"]
+  POWER: ["HUBC", "KEL", "KAPCO", "NCPL", "NPL"]
+  TECH_COMM: ["SYS", "TRG", "NETSOL", "AVN", "AIRLINK", "WTL", "PTC"]
+  AUTO: ["SAZEW", "GAL", "INDU", "HCAR", "GHNI"]
+  FOOD_DAIRY: ["FCEPL", "NESTLE", "UNITY", "FFL", "NATF"]
+  TEXTILE_STEEL: ["NML", "GATM", "ILP", "ISL", "MUGHAL", "ASTL"]
+
+news_triggers:
+  shock_keywords:
+    - "IMF"
+    - "SBP"
+    - "policy rate"
+    - "interest rate"
+    - "Supreme Court"
+    - "High Court"
+    - "stay order"
+    - "FBR"
+    - "mini budget"
+    - "super tax"
+    - "FED"
+    - "duty"
+    - "war"
+    - "strike"
+    - "oil price"
+    - "Brent"
+    - "Moody"
+    - "Fitch"
+    - "World Bank"
+    - "NASDAQ"
+  scheduled_event_words:
+    - "fixes hearing"
+    - "reserves verdict"
+    - "next date"
+    - "MPC meeting"
+    - "board meeting"
+    - "budget session"

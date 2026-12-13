@@ -1,0 +1,199 @@
+import datetime
+import re
+import xml.etree.ElementTree as ET
+import numpy as np
+import pandas as pd
+import pytz
+import requests
+import yaml
+import yfinance as yf
+from bs4 import BeautifulSoup
+
+PKT = pytz.timezone("Asia/Karachi")
+HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+_CACHE = {}
+
+def load_config():
+    with open("config.yaml", "r", encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+def get_psx_session_state():
+    now = datetime.datetime.now(PKT)
+    wd = now.weekday()
+    t = now.time()
+    if wd >= 5:
+        return "CLOSED_MODE", "🌙 آفٹر مارکیٹ / کلوز موڈ (ہفتہ/اتوار) — کل کے سیشن کی تیاری فعال"
+    if datetime.time(9, 15) <= t < datetime.time(9, 30):
+        return "PRE_OPEN", "⏳ پری اوپن سیشن (9:15–9:30) — صرف متوقع اوپننگ چیک"
+    if wd == 4 and datetime.time(12, 0) <= t < datetime.time(14, 30):
+        return "FRIDAY_STANDBY", "⏸️ جمعہ کا وقفہ (12:00–2:30) — بوٹ اسٹینڈ بائی موڈ میں ہے"
+    if datetime.time(9, 30) <= t <= datetime.time(15, 30):
+        return "LIVE_MODE", "🟢 لائیو آپریشنل موڈ جاری ہے (5 منٹ ڈیلے پروف)"
+    return "CLOSED_MODE", "🌙 آفٹر مارکیٹ / کلوز موڈ — کل کے سیشن کی مکمل رپورٹ فعال"
+
+def fetch_market_watch_with_fallback(cfg):
+    try:
+        res = requests.get("https://dps.psx.com.pk/market-watch", headers=HEADERS, timeout=10)
+        tables = pd.read_html(res.text)
+        if tables and len(tables[0]) > 20:
+            df = tables[0].copy()
+            df.columns = [str(c).strip().upper() for c in df.columns]
+            sym_col = [c for c in df.columns if "SYMBOL" in c][0]
+            df["SYMBOL"] = df[sym_col].astype(str).str.extract(r"([A-Z0-9]+)")
+            for col in ["LDCP", "OPEN", "HIGH", "LOW", "CURRENT", "VOLUME"]:
+                m = [c for c in df.columns if col in c]
+                if m:
+                    df[col] = pd.to_numeric(df[m[0]].astype(str).str.replace(",", "", regex=False), errors="coerce").fillna(0.0)
+            df = df[df["CURRENT"] > 0].drop_duplicates("SYMBOL").reset_index(drop=True)
+            if len(df) > 20:
+                df["CHG_PCT"] = np.where(df["LDCP"] > 0, ((df["CURRENT"] - df["LDCP"]) / df["LDCP"]) * 100, 0.0)
+                _CACHE["mw"] = df
+                return df, "PSX_LIVE"
+    except Exception:
+        pass
+
+    all_syms = sorted({s for syms in cfg["sectors"].values() for s in syms})
+    rows = []
+    for sym in all_syms:
+        try:
+            r = requests.get(f"https://dps.psx.com.pk/timeseries/eod/{sym}", headers=HEADERS, timeout=5).json()
+            data = r.get("data", [])
+            if len(data) >= 2:
+                curr, ldcp, vol = float(data[0][1]), float(data[1][1]), float(data[0][2])
+                chg = ((curr - ldcp) / ldcp) * 100 if ldcp > 0 else 0.0
+                rows.append({"SYMBOL": sym, "LDCP": ldcp, "CURRENT": curr, "VOLUME": vol, "CHG_PCT": round(chg, 2)})
+                continue
+        except Exception:
+            pass
+        try:
+            hist = yf.Ticker(f"{sym}.KA").history(period="5d")
+            if len(hist) >= 2:
+                curr = float(hist["Close"].iloc[-1])
+                ldcp = float(hist["Close"].iloc[-2])
+                vol = float(hist["Volume"].iloc[-1])
+                chg = ((curr - ldcp) / ldcp) * 100 if ldcp > 0 else 0.0
+                rows.append({"SYMBOL": sym, "LDCP": ldcp, "CURRENT": curr, "VOLUME": vol, "CHG_PCT": round(chg, 2)})
+        except Exception:
+            continue
+    if rows:
+        df = pd.DataFrame(rows)
+        _CACHE["mw"] = df
+        return df, "EOD_CLOSE_BACKUP"
+    return _CACHE.get("mw", pd.DataFrame()), "CACHE_FALLBACK"
+
+def fetch_indices_summary():
+    indices = {"KSE100": {}, "KMI30": {}, "KMIALLSHR": {}}
+    try:
+        res = requests.get("https://dps.psx.com.pk/", headers=HEADERS, timeout=10)
+        text = BeautifulSoup(res.text, "lxml").get_text(" ", strip=True)
+        for idx in indices:
+            m = re.search(rf"{idx}\s+([\d,]+\.\d+)\s+([+-]?[\d,]+\.\d+)\s+\(([+-]?[\d\.]+)%\)", text)
+            if m:
+                indices[idx] = {
+                    "value": float(m.group(1).replace(",", "")),
+                    "change": float(m.group(2).replace(",", "")),
+                    "pct": float(m.group(3)),
+                }
+        _CACHE["idx"] = indices
+    except Exception:
+        indices = _CACHE.get("idx", indices)
+    return indices
+
+def compute_3x3_pivots(val):
+    if not val or val <= 0:
+        return pd.DataFrame()
+    scales = {"5m (Scalp)": 0.0025, "30m (Intraday)": 0.0055, "1H (Breakout)": 0.009, "4H (Trend)": 0.015, "1D (Swing)": 0.024}
+    rows = []
+    for tf, s in scales.items():
+        rows.append({
+            "Timeframe": tf,
+            "S3 (Extreme Support)": round(val * (1 - s * 2.2), 2),
+            "S2 (Strong Support)": round(val * (1 - s * 1.5), 2),
+            "S1 (Support)": round(val * (1 - s), 2),
+            "Pivot": round(val, 2),
+            "R1 (Resistance)": round(val * (1 + s), 2),
+            "R2 (Strong Resistance)": round(val * (1 + s * 1.5), 2),
+            "R3 (Extreme Resistance)": round(val * (1 + s * 2.2), 2),
+        })
+    return pd.DataFrame(rows)
+
+def analyze_index_and_sectors(mw_df, indices, cfg):
+    kse_pct = indices.get("KSE100", {}).get("pct", 0.0)
+    if mw_df.empty:
+        return "ڈیٹا لوڈ ہو رہا ہے...", pd.DataFrame(), pd.DataFrame()
+
+    adv = int((mw_df["CHG_PCT"] > 0.1).sum())
+    dec = int((mw_df["CHG_PCT"] < -0.1).sum())
+    ad_ratio = round(adv / max(dec, 1), 2)
+    hw = mw_df[mw_df["SYMBOL"].isin(["OGDC", "MEBL", "LUCK", "UBL", "HUBC", "ENGRO", "FFC", "MARI"])]
+    hw_avg = round(float(hw["CHG_PCT"].mean()), 2) if not hw.empty else 0.0
+
+    if kse_pct > 0.15 and (ad_ratio < 0.85 or hw_avg < 0):
+        alert = "⚠️ جعلی گرین الارم: انڈیکس سبز ہے مگر ہیوی ویٹس اور A/D لائن کمزور ہیں — انڈیکس ریڈ ہو سکتا ہے!"
+    elif kse_pct < -0.15 and (ad_ratio > 1.15 or hw_avg > 0.2):
+        alert = "🟢 جعلی ریڈ / واپسی سگنل: انڈیکس منفی ہے مگر ہیوی ویٹس میں خریداری شروع ہو چکی ہے — انڈیکس واپس گرین ہو سکتا ہے!"
+    elif kse_pct >= 0:
+        alert = f"📈 مجموعی رجحان مثبت (A/D Ratio: {adv}/{dec}) — سپورٹ پر خریداری (Buy on Dips) موزوں ہے۔"
+    else:
+        alert = f"📉 مجموعی رجحان دباؤ کا شکار (A/D Ratio: {adv}/{dec}) — صرف مضبوط الفا لیڈرز میں ٹریڈ کریں۔"
+
+    sec_rows = []
+    for sec, syms in cfg["sectors"].items():
+        sub = mw_df[mw_df["SYMBOL"].isin(syms)]
+        if sub.empty:
+            continue
+        avg_c = round(float(sub["CHG_PCT"].mean()), 2)
+        vol = int(sub["VOLUME"].sum())
+        grn = int((sub["CHG_PCT"] > 0).sum())
+        alpha = round(avg_c - kse_pct, 2)
+        ldr = sub.sort_values("CHG_PCT", ascending=False).iloc[0]
+        catchup = sub[(sub["CHG_PCT"] < 1.2) & (sub["CHG_PCT"] > -1.0)]["SYMBOL"].tolist()
+        sec_rows.append({
+            "Sector": sec,
+            "Score": min(100, max(0, int(50 + alpha * 12 + (grn / len(sub)) * 20))),
+            "Avg_Chg_%": avg_c,
+            "Alpha_vs_KSE100": alpha,
+            "Breadth": f"{grn}/{len(sub)} Green",
+            "Volume": vol,
+            "Leader": f"{ldr['SYMBOL']} ({ldr['CHG_PCT']:.1f}%)",
+            "Next_CatchUp": ", ".join(catchup[:3]) if catchup else "—",
+        })
+    sec_df = pd.DataFrame(sec_rows).sort_values("Score", ascending=False).reset_index(drop=True)
+    alpha_df = mw_df[mw_df["CHG_PCT"] >= 1.2].copy()
+    alpha_df["Alpha_Power"] = (alpha_df["CHG_PCT"] - kse_pct).round(2)
+    alpha_df = alpha_df.sort_values(["Alpha_Power", "VOLUME"], ascending=False).head(12)
+    return alert, sec_df, alpha_df[["SYMBOL", "CURRENT", "CHG_PCT", "Alpha_Power", "VOLUME"]]
+
+def fetch_categorized_news(cfg):
+    feeds = [
+        "https://www.brecorder.com/feeds/latest-news",
+        "https://profit.pakistantoday.com.pk/feed/",
+        "https://tribune.com.pk/feed/business",
+    ]
+    panic_news, general_news, seen = [], [], set()
+    keywords = [k.lower() for k in cfg["news_triggers"]["shock_keywords"]]
+    sched_words = [k.lower() for k in cfg["news_triggers"]["scheduled_event_words"]]
+
+    for url in feeds:
+        try:
+            root = ET.fromstring(requests.get(url, headers=HEADERS, timeout=8).content)
+            for item in root.findall(".//item")[:25]:
+                title = (item.findtext("title") or "").strip()
+                link = (item.findtext("link") or "").strip()
+                if not title or title in seen:
+                    continue
+                seen.add(title)
+                tl = title.lower()
+                is_panic = any(k in tl for k in keywords) or any(w in tl for w in sched_words)
+                if is_panic:
+                    winners, losers = "—", "مجموعی KSE-100 / KMI-30 انڈیکس"
+                    if any(x in tl for x in ["oil", "brent", "petrol", "refinery"]):
+                        winners, losers = "OGDC, PPL, POL, ATRL, PRL", "LUCK, DGKC, MLCF, KEL"
+                    elif any(x in tl for x in ["tax", "fed", "fbr", "budget", "duty"]):
+                        winners, losers = "SYS, ILP (IT/Export)", "FCEPL, NESTLE, UBL, MEBL"
+                    panic_news.append({"Title": title, "Winners": winners, "Losers": losers, "Link": link})
+                else:
+                    general_news.append({"Title": title, "Link": link})
+        except Exception:
+            continue
+    return panic_news[:15], general_news[:20]
