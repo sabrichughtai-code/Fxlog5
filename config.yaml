@@ -1,0 +1,73 @@
+psx_settings:
+  timezone: "Asia/Karachi"
+  pre_open_start: "09:15"
+  market_open: "09:30"
+  market_close: "15:30"
+  friday_break_start: "12:00"
+  friday_break_end: "14:30"
+  after_market_final: "16:15"
+  default_capital: 500000
+  risk_per_trade_pct: 1.0
+
+filters:
+  penny_max_price: 20.0
+  min_volume_penny: 500000
+  min_volume_main: 100000
+  adx_trend_threshold: 18.0
+
+sectors:
+  OIL_GAS_EXP: ["OGDC", "PPL", "MARI", "POL"]
+  OMC_REFINERY: ["PSO", "ATRL", "PRL", "NRL", "CNERGY", "SHEL", "SNGP", "SSGC"]
+  CEMENT: ["LUCK", "DGKC", "MLCF", "FCCL", "CHCC", "PIOC", "KOHC", "GWLC", "POWER"]
+  BANKS: ["MEBL", "UBL", "MCB", "HBL", "BAHL", "BAFL", "BOP", "NBP", "FABL", "AKBL", "SNBL", "BIPL"]
+  INV_BANKS_SEC: ["JSCL", "PSX", "ARPL", "DAWH", "FNEL", "AHL", "NEXT", "BIPLS"]
+  FERTILIZER: ["ENGRO", "FFC", "EFERT", "FATIMA", "FFBL"]
+  POWER: ["HUBC", "KEL", "KAPCO", "NCPL", "NPL", "LPL", "PKGP", "SPWL"]
+  TECH_COMM: ["SYS", "TRG", "NETSOL", "AVN", "AIRLINK", "WTL", "PTC", "OCTOPUS", "TELE", "HUMNL"]
+  AUTO_PARTS: ["SAZEW", "GAL", "INDU", "HCAR", "GHNI", "DFML", "MTL", "THALL", "AGTL", "EXIDE", "BWHL"]
+  PHARMA_CHEM: ["SEARL", "GLAXO", "HINOON", "AGP", "EPCL", "LOTCHEM", "DOL", "FEROZ", "CPHL", "BFBIO", "ICL"]
+  FOOD_PERSONAL: ["FCEPL", "NESTLE", "UNITY", "FFL", "NATF", "TREET", "TOMCL", "PREMA", "QUICE", "MFL", "CLOV"]
+  TEXTILE_SYNTH: ["NML", "GATM", "ILP", "NCL", "KTML", "FASM", "IMAGE", "GADT", "ANL", "IBFL", "GGL"]
+  STEEL_ENGG_CABLE: ["ISL", "MUGHAL", "ASTL", "CSAP", "INIL", "ITTEFAQ", "PAEL", "WAVES", "PCAL", "EMCO"]
+  INSURANCE: ["AICL", "EFUG", "JLICL", "CSIL", "TPLI", "PKGI", "IGIHL", "ALIFE"]
+  GLASS_CERAMICS: ["TGL", "GGGL", "GHGL", "STCL", "BGL"]
+  PAPER_BOARD: ["PKGS", "CEPB", "CPPL", "MERIT", "RPL"]
+  SUGAR_ALLIED: ["JDWS", "SHSML", "HABSM", "CHBL", "ALNRS"]
+  PROPERTY_REIT: ["DCR", "TPLP", "PACE", "JVDC", "GRR", "GCIL"]
+  TRANSPORT_MISC: ["PIBTL", "PNSC", "PABC", "ZAREA", "MACFL", "SLGL", "GOC"]
+  MODARABAS_LEASING: ["FHAM", "ORM", "FUDLM", "FECM", "FTMM", "FPJM", "BFMOD", "OLPL", "SPLC"]
+  ETF_FUNDS: ["MZNPETF", "MIIETF", "NBPGETF", "NITGETF", "UBLPETF", "JSGBETF", "ACIETF"]
+
+news_triggers:
+  shock_keywords:
+    - "IMF"
+    - "SBP"
+    - "policy rate"
+    - "interest rate"
+    - "MPC"
+    - "Supreme Court"
+    - "High Court"
+    - "stay order"
+    - "FBR"
+    - "mini budget"
+    - "super tax"
+    - "FED"
+    - "duty"
+    - "war"
+    - "strike"
+    - "Houthi"
+    - "Hormuz"
+    - "oil price"
+    - "Brent"
+    - "Moody"
+    - "Fitch"
+    - "World Bank"
+    - "NASDAQ"
+    - "FinCEN"
+  scheduled_event_words:
+    - "fixes hearing"
+    - "reserves verdict"
+    - "next date"
+    - "MPC meeting"
+    - "board meeting"
+    - "budget session"
